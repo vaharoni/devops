@@ -1,0 +1,24 @@
+name: "Run job"
+description: "Run a script of a workspace as a job in the cluster and wait for it"
+inputs:
+  image_name:
+    description: 'The image key in images.yaml. The image must contain the workspace.'
+    required: true
+  workspace:
+    description: 'The workspace whose script to run'
+    required: true
+  script:
+    description: 'The script to run'
+    required: true
+  timeout:
+    description: 'How many seconds to wait for the job'
+    required: false
+    default: '240'
+runs:
+  using: "composite"
+  steps:
+    # Exits with 1 if the job failed and with 124 if it did not finish in time (it then keeps running in the cluster)
+    - name: run-job
+      shell: bash
+      run: |
+        devops job run create ${{ inputs.image_name }} ${{ github.sha }} --workspace ${{ inputs.workspace }} --script ${{ inputs.script }} --timeout ${{ inputs.timeout }}

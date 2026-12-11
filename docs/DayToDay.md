@@ -183,6 +183,22 @@ git checkout -b staging
 git push --set-upstream origin staging --force
 ```
 
+## How to run a script once during deployment
+
+To run a script of a workspace once in the cluster, for example to build an index after the DB migration and before the
+new pods roll out, use `devops job run`:
+
+```shell
+./devops job run create <image-name> <sha> --workspace my-app --script deploy --timeout 1800 --env staging
+```
+
+This renders the `workspace-job` entry of `.devops/manifests/_index.yaml`, applies it, and waits for the job. The image
+must contain the workspace, and the job gets only the env variables the workspace declares. The job is named
+`my-app-deploy-<first 8 characters of sha>`, so running the command again for the same commit waits for the same job
+instead of starting another one. The command exits with 1 if the job failed, and with 124 if it did not finish within
+`--timeout` seconds, in which case the job keeps running. Use `--name` to choose the name and `--template` to render
+another entry of `_index.yaml`, e.g. one with higher resource limits. The `run-job@v1` github action wraps this command.
+
 # Troubleshooting cluster resources
 
 ## How to see the logs of a service in production or staging

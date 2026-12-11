@@ -1,4 +1,4 @@
-import type { PackageData, TemplateDbMigrateObject, TemplateDebugObject, TemplateDeploymentObject, TemplateSharedContext } from "../types";
+import type { PackageData, TemplateDbMigrateObject, TemplateDebugObject, TemplateDeploymentObject, TemplateSharedContext, TemplateWorkspaceJobObject } from "../types";
 import { BASE_SECRET_KEY } from "./k8s-namespace";
 import { containerRegistryRepoPath, dbMigrateJobName, domainNameForEnv, envToNamespace, imageDebugName, MISSING_DOMAIN_KEY_ERROR, secretName } from "./k8s-constants";
 import { getWorkspaceScale } from "./k8s-image-config";
@@ -17,6 +17,7 @@ import { getImageDescendentData } from "./discovery/images";
 const MANIFEST_FOLDER_PATH = path.join(process.cwd(), '.devops/manifests');
 const MANIFEST_INDEX_FILE_PATH = path.join(MANIFEST_FOLDER_PATH, '_index.yaml');
 const DB_MIGRATE_TEMPLATE_NAME = 'db-migrate';
+export const DEFAULT_WORKSPACE_JOB_TEMPLATE_NAME = 'workspace-job';
 
 type RenderFn = (template: string) => string;
 
@@ -83,7 +84,46 @@ export function generateDbMigrateJob(
   return generateManifestsFromTemplateName(DB_MIGRATE_TEMPLATE_NAME, renderFn).map(x => yaml.stringify(x)).join("\n---\n");
 }
 
+export type WorkspaceJobParams = {
+  /** The name of the job, see workspaceJobName() */
+  jobName: string;
+  workspace: string;
+  script: string;
+  /** The entry in the manifests' _index.yaml to render. Defaults to workspace-job. */
+  template?: string;
+};
+
+/** Renders a job that runs `<workspace>:<script>` in the image. The workspace must be part of the image and have the script. */
+export function generateWorkspaceJob(
+  monorepoEnv: string,
+  image: string,
+  gitSha: string,
+  params: WorkspaceJobParams
+) {
+  verifyNotCloudrunImage(image);
+  verifyImageHasWorkspaceScript(image, params.workspace, params.script);
+  const generator = new ImageContextGenerator(monorepoEnv, image, gitSha);
+  const context = generator.getWorkspaceJob(params);
+  const renderFn = (template: string) => Handlebars.compile(template)(context);
+  const templateName = params.template ?? DEFAULT_WORKSPACE_JOB_TEMPLATE_NAME;
+  return generateManifestsFromTemplateName(templateName, renderFn).map(x => yaml.stringify(x)).join("\n---\n");
+}
+
 // = Verification
+
+/** The image only contains its own workspaces, and only their env variables can be scoped (see materialize_env) */
+function verifyImageHasWorkspaceScript(image: string, workspace: string, script: string) {
+  const imageWorkspaces = getImageDescendentData(image);
+  const packageData = imageWorkspaces.find((data) => data.name === workspace);
+  if (!packageData) {
+    console.error(`The workspace ${workspace} is not part of the image ${image}. Workspaces in the image: ${imageWorkspaces.map((data) => data.name).join(", ")}`);
+    process.exit(1);
+  }
+  if (!packageData.scripts?.[script]) {
+    console.error(`The workspace ${workspace} has no script named ${script}. Available scripts: ${Object.keys(packageData.scripts ?? {}).join(", ")}`);
+    process.exit(1);
+  }
+}
 
 function ensureProperDomainsPresent(manifest: string, monorepoEnv: string, image: string) {
   if (manifest.includes(MISSING_DOMAIN_KEY_ERROR)) {
@@ -215,6 +255,15 @@ export class ImageContextGenerator {
     return {
       ...this.imageContext,
       db_migrate_job_name: dbMigrateJobName(this.gitSha),
+    }
+  }
+
+  getWorkspaceJob({ jobName, workspace, script }: Pick<WorkspaceJobParams, 'jobName' | 'workspace' | 'script'>): TemplateWorkspaceJobObject {
+    return {
+      ...this.imageContext,
+      job_name: jobName,
+      workspace_name: workspace,
+      script_name: script,
     }
   }
 

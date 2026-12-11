@@ -105,3 +105,41 @@ export function domainNameForEnv(image: string, monorepoEnv: string) {
 export function dbMigrateJobName(gitSha: string) {
   return `db-migrate-job-${gitSha.slice(0, 8)}`;
 }
+
+
+const JOB_NAME_MAX_LENGTH = 63;
+const JOB_SHA_LENGTH = 8;
+const JOB_BASE_NAME_MAX_LENGTH = JOB_NAME_MAX_LENGTH - JOB_SHA_LENGTH - 1;
+
+/**
+ * The name of the k8s job that runs a workspace script for a commit. Like the db-migrate job, the name is the same
+ * across reruns for the same commit, so a rerun tracks the job that already exists instead of starting another one.
+ *
+ * When `name` is omitted, it is derived from the workspace and the script. An explicit `name` must already be a
+ * valid k8s name. Throws when no valid name can be made.
+ */
+export function workspaceJobName(
+  gitSha: string,
+  { workspace, script, name }: { workspace: string; script: string; name?: string }
+) {
+  let baseName: string;
+  if (name) {
+    if (!/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(name) || name.length > JOB_BASE_NAME_MAX_LENGTH) {
+      throw new Error(
+        `Invalid job name "${name}": use lowercase letters, digits and dashes, start and end with a letter or a digit, and stay within ${JOB_BASE_NAME_MAX_LENGTH} characters`
+      );
+    }
+    baseName = name;
+  } else {
+    baseName = `${workspace}-${script}`
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+/, "")
+      .slice(0, JOB_BASE_NAME_MAX_LENGTH)
+      .replace(/-+$/, "");
+    if (!baseName) {
+      throw new Error(`Cannot derive a job name from workspace "${workspace}" and script "${script}". Pass --name.`);
+    }
+  }
+  return `${baseName}-${gitSha.slice(0, JOB_SHA_LENGTH)}`;
+}

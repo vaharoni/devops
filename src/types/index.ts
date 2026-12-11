@@ -139,10 +139,11 @@ export type PackageFilePython = z.infer<typeof packageFilePythonSchema>;
 // # k8s template generation
 
 // When we generate k8s templates, we need to provide a context object that contains all the necessary information to render the template.
-// There are 3 contexts in which we generate templates, and thus 3 types of context objects:
+// There are 4 contexts in which we generate templates, and thus 4 types of context objects:
 // - Deployment     - used to render the deployable k8s entities a workspace declared in its package file (as part of image deployment)
 // - Debug          - used to render a "debug instance" for an image the user can console into (as part of an image deployment)
 // - DbMigrateJob   - used to render a job that runs database migrations using one of the images that support it (as part of the orchestrating git-push process)
+// - WorkspaceJob   - used to render a job that runs a script of one of the workspaces of an image (devops job run)
 
 export type TemplateSharedContext = {
   /** The monorepo environment */
@@ -169,6 +170,15 @@ export type TemplateDeploymentObject = TemplateSharedContext & Deployment & {
 export type TemplateDbMigrateObject = TemplateSharedContext & {
   /** The name of the migration job to create */
   db_migrate_job_name: string;
+}
+
+export type TemplateWorkspaceJobObject = TemplateSharedContext & {
+  /** The name of the job to create */
+  job_name: string;
+  /** The workspace whose script the job runs. Its env.yaml closure decides which env variables the job gets. */
+  workspace_name: string;
+  /** The script of the workspace that the job runs */
+  script_name: string;
 }
 
 export type TemplateDebugObject = TemplateSharedContext & {

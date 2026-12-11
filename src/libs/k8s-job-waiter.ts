@@ -86,7 +86,11 @@ export async function k8sJobWaiter(
   return waiter.jobStatuses;
 }
 
-export function printJobStatuses(statuses: JobStatuses) {
+/**
+ * Prints the statuses and exits with a non-zero code unless all jobs succeeded: 1 if a job failed, and
+ * timeoutExitCode (1 by default) if no job failed but some did not finish in time.
+ */
+export function printJobStatuses(statuses: JobStatuses, { timeoutExitCode = 1 }: { timeoutExitCode?: number } = {}) {
   console.log("Statuses:");
   Object.entries(statuses).forEach(([job, statusRecord]) => {
     console.log(
@@ -110,12 +114,18 @@ export function printJobStatuses(statuses: JobStatuses) {
   );
 
   if (failures.length > 0) {
+    const timedOut = failures.filter(([_, statusRecord]) => statusRecord.status === "timeout");
     console.error();
     console.error(
       `Some jobs did not succeed: ${failures.map(([job, _]) => job).join(", ")}`
     );
+    if (timedOut.length > 0) {
+      console.error(
+        `Timed out, and left as is in the cluster: ${timedOut.map(([job, _]) => job).join(", ")}`
+      );
+    }
     console.error();
-    process.exit(1);
+    process.exit(timedOut.length === failures.length ? timeoutExitCode : 1);
   }
 
   Object.entries(statuses).forEach(([job, statusRecord]) => {

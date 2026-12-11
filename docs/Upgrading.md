@@ -48,3 +48,23 @@ Steps 1-4 must go together, because a build without the secret mount runs withou
 later: pods that still mount the secret keep receiving every variable through `setup_config`. Images built before
 this version have no `.devops/env-keys.json`, so if one is deployed with the new manifests (e.g. on rollback), the init
 container falls back to injecting every variable.
+
+
+## Running a workspace script as a job (`devops job run`)
+
+`devops job run create <image> <sha> --workspace <workspace> --script <script> --timeout <seconds>` runs a script of
+a workspace as a Kubernetes Job and waits for it, the same way `devops job db-migrate create` does for the DB
+migration. Nothing changes for `db-migrate`. To use the new command, add the following to your copies:
+
+1. **`.devops/manifests/workspace-job.yaml.hb`**: add this file. It differs from `db-migrate-job.yaml.hb` in that the
+   job name, the workspace and the script come from the variables `job_name`, `workspace_name` and `script_name`.
+2. **`.devops/manifests/_index.yaml`**: add the entry
+   ```yaml
+   workspace-job:
+     - workspace-job.yaml.hb
+   ```
+3. **`.github/actions/common/run-job@v1/action.yaml`**: add this file if you want to run the job from github actions.
+
+The workspace must be part of the image, because its env variables are scoped with the image's `.devops/env-keys.json`.
+The command exits with 1 when the job fails and with 124 when it does not finish in time. A job that does not finish
+in time keeps running, and running the command again for the same commit waits for it instead of starting another one.
