@@ -142,8 +142,8 @@ export type PackageFilePython = z.infer<typeof packageFilePythonSchema>;
 // There are 4 contexts in which we generate templates, and thus 4 types of context objects:
 // - Deployment     - used to render the deployable k8s entities a workspace declared in its package file (as part of image deployment)
 // - Debug          - used to render a "debug instance" for an image the user can console into (as part of an image deployment)
-// - DbMigrateJob   - used to render a job that runs database migrations using one of the images that support it (as part of the orchestrating git-push process)
 // - WorkspaceJob   - used to render a job that runs a script of one of the workspaces of an image (devops job run)
+// - DbMigrateJob   - a WorkspaceJob that runs database migrations using one of the images that support it (as part of the orchestrating git-push process)
 
 export type TemplateSharedContext = {
   /** The monorepo environment */
@@ -167,11 +167,6 @@ export type TemplateDeploymentObject = TemplateSharedContext & Deployment & {
   replicas: number;
 }
 
-export type TemplateDbMigrateObject = TemplateSharedContext & {
-  /** The name of the migration job to create */
-  db_migrate_job_name: string;
-}
-
 export type TemplateWorkspaceJobObject = TemplateSharedContext & {
   /** The name of the job to create */
   job_name: string;
@@ -179,6 +174,12 @@ export type TemplateWorkspaceJobObject = TemplateSharedContext & {
   workspace_name: string;
   /** The script of the workspace that the job runs */
   script_name: string;
+}
+
+/** The DB migration is a workspace job: the script migrate-deploy of the db workspace */
+export type TemplateDbMigrateObject = TemplateWorkspaceJobObject & {
+  /** @deprecated Same as job_name. Used by the db-migrate entry of _index.yaml, which workspace-job replaces. */
+  db_migrate_job_name: string;
 }
 
 export type TemplateDebugObject = TemplateSharedContext & {

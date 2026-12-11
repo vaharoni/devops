@@ -199,6 +199,9 @@ instead of starting another one. The command exits with 1 if the job failed, and
 `--timeout` seconds, in which case the job keeps running. Use `--name` to choose the name and `--template` to render
 another entry of `_index.yaml`, e.g. one with higher resource limits. The `run-job@v1` github action wraps this command.
 
+The DB migration that runs during deployment is such a job: `./devops job db-migrate create <image-name> <sha>` is the
+same command with `--workspace db --script migrate-deploy` and the job name `db-migrate-job-<first 8 characters of sha>`.
+
 # Troubleshooting cluster resources
 
 ## How to see the logs of a service in production or staging

@@ -102,11 +102,6 @@ export function domainNameForEnv(image: string, monorepoEnv: string) {
   return value;
 }
 
-export function dbMigrateJobName(gitSha: string) {
-  return `db-migrate-job-${gitSha.slice(0, 8)}`;
-}
-
-
 const JOB_NAME_MAX_LENGTH = 63;
 const JOB_SHA_LENGTH = 8;
 const JOB_BASE_NAME_MAX_LENGTH = JOB_NAME_MAX_LENGTH - JOB_SHA_LENGTH - 1;
@@ -142,4 +137,9 @@ export function workspaceJobName(
     }
   }
   return `${baseName}-${gitSha.slice(0, JOB_SHA_LENGTH)}`;
+}
+
+/** The DB migration is a workspace job with a fixed name, which predates workspace jobs and is kept as is */
+export function dbMigrateJobName(gitSha: string) {
+  return workspaceJobName(gitSha, { workspace: "db", script: "migrate-deploy", name: "db-migrate-job" });
 }

@@ -16,7 +16,10 @@ import { getImageDescendentData } from "./discovery/images";
 
 const MANIFEST_FOLDER_PATH = path.join(process.cwd(), '.devops/manifests');
 const MANIFEST_INDEX_FILE_PATH = path.join(MANIFEST_FOLDER_PATH, '_index.yaml');
-const DB_MIGRATE_TEMPLATE_NAME = 'db-migrate';
+/** @deprecated Repos now provide only the workspace-job entry. This entry is still rendered for the DB migration when present. */
+const LEGACY_DB_MIGRATE_TEMPLATE_NAME = 'db-migrate';
+const DB_MIGRATE_WORKSPACE = 'db';
+const DB_MIGRATE_SCRIPT = 'migrate-deploy';
 export const DEFAULT_WORKSPACE_JOB_TEMPLATE_NAME = 'workspace-job';
 
 type RenderFn = (template: string) => string;
@@ -72,16 +75,31 @@ export function generateDebugPod(
   return generateManifestsFromTemplateName(debugTemplate, renderFn, { validate: false }).map(x => yaml.stringify(x)).join("\n---\n");
 }
 
+/**
+ * Renders the job that runs the DB migration: the script migrate-deploy of the db workspace, as a workspace job with
+ * a fixed name. Repos that still have the deprecated db-migrate entry in the manifests' _index.yaml get that entry
+ * rendered instead, as before, unless a template is given.
+ */
 export function generateDbMigrateJob(
   monorepoEnv: string,
   image: string,
-  gitSha: string
+  gitSha: string,
+  { template }: { template?: string } = {}
 ) {
-  verifyNotCloudrunImage(image);
-  const generator = new ImageContextGenerator(monorepoEnv, image, gitSha);
-  const context = generator.getDbMigrate();
-  const renderFn = (template: string) => Handlebars.compile(template)(context);
-  return generateManifestsFromTemplateName(DB_MIGRATE_TEMPLATE_NAME, renderFn).map(x => yaml.stringify(x)).join("\n---\n");
+  if (!template && manifestFilesForTemplate(LEGACY_DB_MIGRATE_TEMPLATE_NAME)) {
+    console.warn(
+      `DEPRECATED: rendering the ${LEGACY_DB_MIGRATE_TEMPLATE_NAME} entry of ${MANIFEST_INDEX_FILE_PATH}. Delete it to render the ${DEFAULT_WORKSPACE_JOB_TEMPLATE_NAME} entry instead (see docs/Upgrading.md of @vaharoni/devops).`
+    );
+    verifyNotCloudrunImage(image);
+    const context = new ImageContextGenerator(monorepoEnv, image, gitSha).getDbMigrate();
+    const renderFn = (template: string) => Handlebars.compile(template)(context);
+    return generateManifestsFromTemplateName(LEGACY_DB_MIGRATE_TEMPLATE_NAME, renderFn).map(x => yaml.stringify(x)).join("\n---\n");
+  }
+  return generateWorkspaceJob(monorepoEnv, image, gitSha, { ...dbMigrateJobParams(gitSha), template });
+}
+
+function dbMigrateJobParams(gitSha: string) {
+  return { jobName: dbMigrateJobName(gitSha), workspace: DB_MIGRATE_WORKSPACE, script: DB_MIGRATE_SCRIPT };
 }
 
 export type WorkspaceJobParams = {
@@ -252,9 +270,10 @@ export class ImageContextGenerator {
   }
 
   getDbMigrate(): TemplateDbMigrateObject {
+    const params = dbMigrateJobParams(this.gitSha);
     return {
-      ...this.imageContext,
-      db_migrate_job_name: dbMigrateJobName(this.gitSha),
+      ...this.getWorkspaceJob(params),
+      db_migrate_job_name: params.jobName,
     }
   }
 

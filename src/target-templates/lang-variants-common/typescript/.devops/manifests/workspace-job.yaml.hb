@@ -1,4 +1,4 @@
-# Rendered by `devops job run`, which runs a script of a workspace once
+# Runs a script of a workspace once. Rendered by `devops job run`, and by `devops job db-migrate` for the DB migration.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -65,6 +65,6 @@ spec:
               memory: 100Mi
               cpu: 250m
       restartPolicy: Never
-  # devops job run reports a failure as soon as one pod of the job fails, so the job must not retry
+  # devops job reports a failure as soon as one pod of the job fails, so the job must not retry
   backoffLimit: 0
   ttlSecondsAfterFinished: 3600

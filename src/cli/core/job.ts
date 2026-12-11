@@ -21,24 +21,27 @@ const usage = `
 ${oneLiner}
 
 GENERAL USAGE
-    devops job db-migrate gen    <image> <sha>
-    devops job db-migrate create <image> <sha> --timeout <timeout>
-
     devops job run gen    <image> <sha> --workspace <workspace> --script <script>
     devops job run create <image> <sha> --workspace <workspace> --script <script> --timeout <timeout>
 
+    devops job db-migrate gen    <image> <sha>
+    devops job db-migrate create <image> <sha> --timeout <timeout>
+
     'gen' prints the manifest of the job. 'create' applies it and waits until the job succeeds, fails, or <timeout>
     seconds pass (${DEFAULT_TIMEOUT_IN_S} by default).
-
-    'db-migrate' runs the DB migration. It renders the 'db-migrate' entry of .devops/manifests/_index.yaml.
 
     'run' runs the script <script> of <workspace> using <image>, which must contain the workspace. It renders the
     '${DEFAULT_WORKSPACE_JOB_TEMPLATE_NAME}' entry of .devops/manifests/_index.yaml with the variables job_name, workspace_name and
     script_name on top of the usual ones (see: devops template context debug).
 
-  Options of 'run'
-    --name       The job is named <name>-<first 8 characters of sha>. Defaults to <workspace>-<script>.
+    'db-migrate' runs the DB migration. It is the same as 'run' with --workspace db --script migrate-deploy
+    --name db-migrate-job, except for its exit code when it does not finish in time (see below).
+    If _index.yaml still has the deprecated 'db-migrate' entry, that entry is rendered instead, unless --template
+    is given.
+
+  Options
     --template   The entry of _index.yaml to render instead of '${DEFAULT_WORKSPACE_JOB_TEMPLATE_NAME}'.
+    --name       For 'run'. The job is named <name>-<first 8 characters of sha>. Defaults to <workspace>-<script>.
 
   Reruns
     The job name is the same for the same commit, so running 'create' again does not start a second job: it waits
@@ -69,7 +72,7 @@ const jobTypes = {
     const sha = opts.required("sha");
     return {
       jobName: dbMigrateJobName(sha),
-      generate: () => generateDbMigrateJob(env, image, sha),
+      generate: () => generateDbMigrateJob(env, image, sha, { template: opts.optional("template") }),
       timeoutExitCode: 1,
     };
   },

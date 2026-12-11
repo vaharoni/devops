@@ -50,21 +50,44 @@ this version have no `.devops/env-keys.json`, so if one is deployed with the new
 container falls back to injecting every variable.
 
 
-## Running a workspace script as a job (`devops job run`)
+## Workspace jobs (`devops job run`) and the DB migration job
 
 `devops job run create <image> <sha> --workspace <workspace> --script <script> --timeout <seconds>` runs a script of
-a workspace as a Kubernetes Job and waits for it, the same way `devops job db-migrate create` does for the DB
-migration. Nothing changes for `db-migrate`. To use the new command, add the following to your copies:
+a workspace as a Kubernetes Job and waits for it. The DB migration is now one of these jobs:
+`devops job db-migrate <gen|create> <image> <sha>` is `devops job run` with `--workspace db --script migrate-deploy`
+and the job name it always had, `db-migrate-job-<first 8 characters of sha>`. Both render the `workspace-job` entry of
+`.devops/manifests/_index.yaml`, so a repo needs one job template instead of two.
 
-1. **`.devops/manifests/workspace-job.yaml.hb`**: add this file. It differs from `db-migrate-job.yaml.hb` in that the
-   job name, the workspace and the script come from the variables `job_name`, `workspace_name` and `script_name`.
+Nothing changes until you edit your copies. While `_index.yaml` still has the `db-migrate` entry,
+`devops job db-migrate` renders it exactly as before and prints a deprecation notice to stderr. `devops job run` needs
+the `workspace-job` entry. Apply the following:
+
+1. **`.devops/manifests/workspace-job.yaml.hb`**: add this file. It is `db-migrate-job.yaml.hb` with the job name
+   taken from `job_name` instead of `db_migrate_job_name`, and with `workspace_name` and `script_name` instead of the
+   hard-coded `db` and `migrate-deploy`. If you changed your `db-migrate-job.yaml.hb` (e.g. its resources), carry
+   those changes over.
 2. **`.devops/manifests/_index.yaml`**: add the entry
    ```yaml
    workspace-job:
      - workspace-job.yaml.hb
    ```
-3. **`.github/actions/common/run-job@v1/action.yaml`**: add this file if you want to run the job from github actions.
+3. Compare `devops job db-migrate gen <image> <sha> --env staging --template workspace-job` with the same command
+   without `--template`. Apart from the container name, the two should be the same.
+4. **`.devops/manifests/_index.yaml`** and **`.devops/manifests/db-migrate-job.yaml.hb`**: delete the `db-migrate`
+   entry and the file. From then on the DB migration renders `workspace-job`. Deleting the entry is what switches the
+   DB migration over, so adding `workspace-job` in step 2 alone does not affect it.
+5. **`.github/actions/common/run-job@v1/action.yaml`**: add this file if you want to run other jobs from github
+   actions. The `db-migrate@v1` action stays as is.
 
-The workspace must be part of the image, because its env variables are scoped with the image's `.devops/env-keys.json`.
-The command exits with 1 when the job fails and with 124 when it does not finish in time. A job that does not finish
-in time keeps running, and running the command again for the same commit waits for it instead of starting another one.
+If the DB migration and your other jobs need different templates (e.g. different resources), add another entry to
+`_index.yaml` and pass it with `--template`, which both commands accept.
+
+Once the `db-migrate` entry is gone, the image that runs the DB migration must contain the `db` workspace with a
+`migrate-deploy` script for the image's language. `devops job db-migrate` checks this before creating the job.
+`devops affected find-migrator` already picks such an image, as long as `can-db-migrate` is set only on images whose
+language has that script (in the default setup, node images).
+
+The workspace given to `devops job run` must be part of the image, because its env variables are scoped with the
+image's `.devops/env-keys.json`. `devops job run` exits with 1 when the job fails and with 124 when it does not finish
+in time. `devops job db-migrate` still exits with 1 in both cases. A job that does not finish in time keeps running,
+and running the command again for the same commit waits for it instead of starting another one.
