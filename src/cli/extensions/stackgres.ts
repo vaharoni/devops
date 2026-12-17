@@ -42,7 +42,7 @@ COMMANDS
     password <namespace>                  Shows the superuser, replication, and authenticator password of the remote database
     patroni  <namespace>                  Obtain a shell to the primary pod's patroni container, where you can run 'patronictl'
     psql     <namespace>                  Runs 'psql' in the primary pod's postgres-utils container
-    tunnel   <namespace> [-p <port>]      Sets up a tunnel to the remote database so you can access the DB from your local machine. 
+    tunnel   <namespace> [-p <port>]      Sets up a tunnel to the primary of the remote database so you can access the DB from your local machine. 
                                           By default, the port is taken from the namespace to make it easier to create connection profiles locally: 
                                           db-staging: 7432, db-production: 8432, otherwise: 9432
 

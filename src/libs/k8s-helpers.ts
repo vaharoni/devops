@@ -56,38 +56,53 @@ export function patchSecretKeyCommand(monorepoEnv: string, secretName: string, s
  *
  * If the forward exits immediately several times in a row (bad namespace,
  * no cluster access), it gives up instead of spamming retries.
+ *
+ * Pass a function to build the command anew for each attempt, when the target
+ * can move between them. If it throws, that attempt counts as an immediate exit.
  */
-export function establishResilientPortForward(cmd: string) {
+export function establishResilientPortForward(cmd: string | (() => string)) {
   const restartDelayMs = 1000;
   const rapidExitThresholdMs = 3000;
   const maxConsecutiveRapidExits = 3;
   let consecutiveRapidExits = 0;
-  console.log(cmd);
+  let lastPrintedCmd: string | undefined;
   const run = () => {
     const startedAt = Date.now();
-    const child = spawn(cmd, { stdio: "inherit", shell: true });
+    let currentCmd: string;
+    try {
+      currentCmd = typeof cmd === "function" ? cmd() : cmd;
+    } catch (error) {
+      console.error(chalk.red(error instanceof Error ? error.message : error));
+      onExit(1, true);
+      return;
+    }
+    if (currentCmd !== lastPrintedCmd) console.log(currentCmd);
+    lastPrintedCmd = currentCmd;
+    const child = spawn(currentCmd, { stdio: "inherit", shell: true });
     child.on("error", (error) => {
       console.error(chalk.red(`Error: ${error.message}`));
       process.exit(1);
     });
-    child.on("close", (code) => {
-      const rapidExit = Date.now() - startedAt < rapidExitThresholdMs;
-      consecutiveRapidExits = rapidExit ? consecutiveRapidExits + 1 : 0;
-      if (consecutiveRapidExits >= maxConsecutiveRapidExits) {
-        console.error(
-          chalk.red(
-            `Port-forward keeps exiting immediately (last code ${code}); giving up.`
-          )
-        );
-        process.exit(code ?? 1);
-      }
+    child.on("close", (code) =>
+      onExit(code, Date.now() - startedAt < rapidExitThresholdMs)
+    );
+  };
+  const onExit = (code: number | null, rapidExit: boolean) => {
+    consecutiveRapidExits = rapidExit ? consecutiveRapidExits + 1 : 0;
+    if (consecutiveRapidExits >= maxConsecutiveRapidExits) {
       console.error(
-        chalk.yellow(
-          `Port-forward exited (code ${code}); restarting in ${restartDelayMs / 1000}s — Ctrl-C to stop.`
+        chalk.red(
+          `Port-forward keeps exiting immediately (last code ${code}); giving up.`
         )
       );
-      setTimeout(run, restartDelayMs);
-    });
+      process.exit(code ?? 1);
+    }
+    console.error(
+      chalk.yellow(
+        `Port-forward exited (code ${code}); restarting in ${restartDelayMs / 1000}s — Ctrl-C to stop.`
+      )
+    );
+    setTimeout(run, restartDelayMs);
   };
   run();
 }
